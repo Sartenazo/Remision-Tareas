@@ -23,6 +23,7 @@
       tipotrabajo: ord(d.cat_tipotrabajo, 'nombre'),
       inventario: ord(d.cat_inventario, 'denominacion'),
       personal: ord(d.personal, 'nombre'),
+      buzon: d.buzon || '', moviles: (d.moviles || []).map(m => ({ nombre: m.nombre, clave: m.clave || '' })),
       entradas: [], parajes: [],
       oficina: d.oficina || '',
       fecha: d.generado || new Date().toISOString()
@@ -54,9 +55,13 @@
       try { d = JSON.parse(String(texto).replace(/^\uFEFF/, '')); }
       catch (e) { throw new Error('El archivo no se puede leer. ¿Es el archivo de listas que manda la oficina?'); }
       if (!d || d.formato !== FORMATO_LISTAS) throw new Error('Ese archivo no es de listas de la oficina (Remisión de Tareas).');
+      return g.Sync.aplicarListas(d, false);
+    },
+
+    async aplicarListas(d, delBuzon) {
       const anterior = await g.BD.leer('catalogos');
       // ¿Es un archivo viejo o el mismo que ya está cargado?
-      if (anterior && !anterior.demo && anterior.fecha && d.generado && String(d.generado) <= String(anterior.fecha)) {
+      if (!delBuzon && anterior && !anterior.demo && anterior.fecha && d.generado && String(d.generado) <= String(anterior.fecha)) {
         const f = x => { const t = new Date(x); return isNaN(t) ? x : t.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }); };
         const e = new Error('Ese archivo es del ' + f(d.generado) + (String(d.generado) === String(anterior.fecha) ? ', el mismo que ya tienes cargado.' : ', más antiguo que el que ya tienes (' + f(anterior.fecha) + ').') +
           ' Abre el ÚLTIMO correo de listas, pulsa la flecha ⬇ del adjunto para descargarlo y elige el archivo con la fecha más nueva.');
@@ -79,6 +84,63 @@
     },
 
     async descargarCatalogos() { return g.BD.leer('catalogos'); },
+
+    // ===== BUZÓN DE INTERNET (sin correo): listas y partes van y vienen solos =====
+    async urlBuzon() {
+      const c = await g.BD.leer('catalogos');
+      return (c && c.buzon) || (g.APP_CONFIG && g.APP_CONFIG.BUZON_URL) || '';
+    },
+    async buzonGet(params) {
+      const u = await g.Sync.urlBuzon(); if (!u) throw new Error('sinbuzon');
+      const r = await fetch(u + '?' + new URLSearchParams(params), { cache: 'no-store' });
+      if (!r.ok) throw new Error('El buzón no responde (' + r.status + ')');
+      return r.json();
+    },
+    async buzonPost(obj) {
+      const u = await g.Sync.urlBuzon(); if (!u) throw new Error('sinbuzon');
+      const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) });
+      if (!r.ok) throw new Error('El buzón no responde (' + r.status + ')');
+      return r.json();
+    },
+    // Entrada con nombre + código: el buzón comprueba el código y da las listas
+    async entrarBuzon(nombre, codigo) {
+      const d = await g.Sync.buzonGet({ accion: 'listas', nombre, codigo });
+      if (!d.ok) {
+        const e = new Error(d.error === 'anulado' ? 'El nombre o el código no son correctos (o este móvil está dado de baja en la oficina).'
+          : d.error === 'sinlistas' ? 'La oficina todavía no ha enviado las listas. Pídeles que pulsen ENVIAR LISTAS AL MÓVIL.'
+          : 'El buzón ha contestado: ' + (d.error || 'error'));
+        e.codigo = d.error; throw e;
+      }
+      const cat = await g.Sync.aplicarListas(d.listas, true);
+      const s = { archivo: true, buzon: true, nombre: d.movil.nombre, clave: d.movil.clave || '', codigo: String(codigo).trim().toUpperCase(), email: '' };
+      await g.BD.guardar('sesion', s);
+      return { sesion: s, cat };
+    },
+    // Listas nuevas de la oficina (solo se bajan si han cambiado) · {anulado} si el móvil se ha dado de baja
+    async actualizarBuzon(forzar) {
+      const s = await g.BD.leer('sesion'), c = await g.BD.leer('catalogos');
+      if (!s || !s.codigo) return {};
+      const q = { accion: 'listas', nombre: s.nombre, codigo: s.codigo };
+      if (!forzar && c && c.fecha) q.desde = c.fecha;
+      const d = await g.Sync.buzonGet(q);
+      if (!d.ok) return d.error === 'anulado' ? { anulado: true } : {};
+      if (d.igual) return {};
+      const cat = await g.Sync.aplicarListas(d.listas, true);
+      return { nuevas: true, cat };
+    },
+    // Manda al buzón todo lo pendiente; devuelve {n} (cuántas cosas) o {anulado}
+    async enviarBuzon() {
+      const s = await g.BD.leer('sesion');
+      if (!s || !s.codigo) return { n: 0 };
+      const env = await g.Sync.prepararArchivo();
+      if (!env.n) return { n: 0 };
+      const datos = JSON.parse(env.texto);
+      datos.codigo = s.codigo;
+      const r = await g.Sync.buzonPost({ accion: 'partes', datos });
+      if (!r.ok) { if (r.error === 'anulado') return { anulado: true }; throw new Error(r.error || 'el buzón no lo ha aceptado'); }
+      await g.Sync.marcarEnviado(env);
+      return { n: env.n };
+    },
 
     // Entrada: el trabajador elige su nombre de la lista de la oficina
     async entrar(persona) {

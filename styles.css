@@ -262,3 +262,14 @@ label.check input { width: 24px; height: 24px; min-height: 0; margin: 0; }
 #selLista li.inv-fila span:last-child { color: #555; }
 #selLista li.inv-fila { font-size: .82em; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
 #selLista li.inv-cab { font-size: .7em; gap: 6px; }
+/* v buzón: letras de los campos más marcadas, micrófono dentro de cada campo, código de entrada */
+input, select, textarea { font-weight: 600; }
+.con-micro input { width: 100%; padding-right: 56px; box-sizing: border-box; margin: 0; }
+.con-micro .micro { color: var(--verde); }
+.con-micro input + .micro { top: 50%; transform: translateY(-50%); width: 40px; height: 40px; }
+.micro.escuchando { color: #fff; }
+input.codigo { text-transform: uppercase; letter-spacing: 3px; font-size: 20px; text-align: center; }
+details.tarjeta > summary { cursor: pointer; font-weight: 600; color: var(--verde); padding: 4px 0; }
+#pasoBuzon .principal { margin-top: 12px; }
+/* espacio debajo para que el último campo pueda subir por encima del teclado */
+#vParte, #vHoras, #vRep, #vLogin { padding-bottom: 45vh; }

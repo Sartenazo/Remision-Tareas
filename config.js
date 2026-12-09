@@ -3,5 +3,8 @@
 // =====================================================================
 self.APP_CONFIG = {
   MODO: 'archivo',
-  NOMBRE_APP: 'Remisión de Tareas'
+  NOMBRE_APP: 'Remisión de Tareas',
+  // Buzón de internet de la oficina (Google Apps Script): listas y partes van solos, sin correo.
+  // Las listas traen la dirección buena, así que si cambia no hace falta tocar esto.
+  BUZON_URL: ''
 };

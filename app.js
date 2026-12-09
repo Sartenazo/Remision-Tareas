@@ -106,8 +106,13 @@ async function iniciar() {
     } catch (e) { setTimeout(() => toast(e.message, 5000), 300); }
   }
   if (!sesion || !cat) return irLogin();
+  if (!sesion.demo && !sesion.codigo && await Sync.urlBuzon()) {
+    irLogin();
+    return mostrarErrorLogin('La aplicación ya no usa el correo: entra una vez con tu nombre y tu código (te lo da la oficina). No se borra nada.');
+  }
   if (compartido && !trabajadorEnListas(cat)) return pedirNombreOtraVez();
   irInicio();
+  sincronizar(true);
 }
 
 function irLogin() {
@@ -116,6 +121,7 @@ function irLogin() {
 }
 async function pintarLogin() {
   const c = await BD.leer('catalogos');
+  if (sesion && sesion.nombre && !sesion.demo && !$('buzNombre').value) $('buzNombre').value = sesion.nombre;
   const personas = (c && c.personal) || [];
   $('listasCargadas').classList.toggle('oculto', !c || !!c.demo);
   if (c && !c.demo) $('listasCargadas').textContent = '✔ Listas de la oficina del ' + fechaHora(c.fecha) +
@@ -127,7 +133,7 @@ async function pintarLogin() {
 // ¿Sigue estando este trabajador en las listas de la oficina? (por clave o por nombre)
 function trabajadorEnListas(c) {
   const ps = (c && c.personal) || [];
-  if (!sesion || !ps.length) return true;
+  if (!sesion || sesion.codigo || !ps.length) return true;
   return ps.some(x => (sesion.clave && String(x.clave || '') === String(sesion.clave)) || x.nombre === sesion.nombre);
 }
 function pedirNombreOtraVez() {
@@ -174,6 +180,22 @@ $('archivoListas').addEventListener('change', async ev => {
   } catch (e) {
     if (listasDesde === 'menu') toast(e.message, e.viejo ? 9000 : 5000); else mostrarErrorLogin(e.message);
   }
+});
+$('btnEntrarBuzon').addEventListener('click', async () => {
+  const nombre = $('buzNombre').value.trim(), codigo = $('buzCodigo').value.trim().toUpperCase();
+  if (!nombre || !codigo) return mostrarErrorLogin('Escribe tu nombre y tu código');
+  if (!navigator.onLine) return mostrarErrorLogin('Para entrar la primera vez hace falta cobertura (o wifi).');
+  mostrarErrorLogin('');
+  const b = $('btnEntrarBuzon'); b.disabled = true; b.textContent = 'Entrando…';
+  try {
+    const r = await Sync.entrarBuzon(nombre, codigo);
+    sesion = r.sesion; cat = r.cat; $('buzCodigo').value = '';
+    irInicio();
+    toast('Hola, ' + sesion.nombre);
+    sincronizar(true);
+  } catch (e) {
+    mostrarErrorLogin(e.message === 'Failed to fetch' ? 'No se puede conectar con el buzón. Mira que haya cobertura y vuelve a probar.' : e.message);
+  } finally { b.disabled = false; b.textContent = 'Entrar'; }
 });
 $('btnEntrar').addEventListener('click', async () => {
   const c = await BD.leer('catalogos');
@@ -223,6 +245,7 @@ async function pintarInicio() {
   $('btnEnviarArchivo').textContent = '📤 Enviar a la oficina (' + porEnviar + ')';
   let txt = '';
   if (curso.some(p => p.fecha < hoy())) txt = '⚠ Tienes un parte de otro día sin terminar. Ábrelo y pulsa "Terminar y enviar".';
+  else if (porEnviar && sesion.codigo) txt = navigator.onLine ? 'Mandando ' + porEnviar + ' cosa(s) a la oficina…' : '📶 Sin cobertura: ' + porEnviar + ' cosa(s) se mandarán solas a la oficina al volver la cobertura.';
   else if (porEnviar) txt = 'Tienes ' + porEnviar + ' cosa(s) sin mandar a la oficina: pulsa 📤 y compártelo por WhatsApp, correo…';
   else if (u) txt = 'Último envío a la oficina: ' + fechaHora(u.fecha);
   $('estadoEnvio').textContent = txt;
@@ -1093,7 +1116,7 @@ $('btnTerminar').addEventListener('click', async () => {
   await BD.guardarParte(parte);
   await recordarValores();
   irInicio();
-  toast('Parte terminado. Cuando quieras, pulsa 📤 para mandarlo a la oficina.', 3500);
+  toast(sesion.codigo ? 'Parte terminado. Se manda solo a la oficina.' : 'Parte terminado. Cuando quieras, pulsa 📤 para mandarlo a la oficina.', 3500);
   pedirEnvioSegundoPlano();
   enviar();
 });
@@ -1116,12 +1139,49 @@ $('btnAtras').addEventListener('click', async () => {
 });
 
 // ---------- envío ----------
-async function enviar() { pintarInicio(); }        // sin nube: el envío lo hace el trabajador con 📤
+async function enviar(silencioso) { pintarInicio(); if (sesion && sesion.codigo) sincronizar(silencioso); }
+
+// ---------- BUZÓN: listas nuevas de la oficina y envío automático de los partes ----------
+let sincronizando = false;
+async function sincronizar(silencioso) {
+  if (sincronizando || !sesion || sesion.demo || !sesion.codigo || !navigator.onLine) return null;
+  sincronizando = true;
+  try {
+    const a = await Sync.actualizarBuzon().catch(() => ({}));
+    if (a.anulado) { movilAnulado(); return null; }
+    if (a.nuevas) {
+      cat = a.cat;
+      if (!silencioso) toast('✔ Listas nuevas de la oficina', 3000);
+      if (!$('vInicio').classList.contains('oculto')) pintarInicio();
+    }
+    const r = await Sync.enviarBuzon();
+    if (r.anulado) { movilAnulado(); return null; }
+    if (r.n) { toast('✔ ' + r.n + ' cosa(s) enviada(s) a la oficina', 3500); pintarInicio(); }
+    return r;
+  } catch (e) {
+    if (!silencioso) toast('No se ha podido mandar ahora (' + e.message + '). Se volverá a intentar solo.', 5000);
+    return null;
+  } finally { sincronizando = false; }
+}
+// La oficina ha dado de baja este móvil: ya no se puede mandar nada (lo guardado no se borra)
+async function movilAnulado() {
+  if (!sesion) return;
+  delete sesion.codigo; await BD.guardar('sesion', sesion);
+  irLogin();
+  mostrarErrorLogin('⛔ Este móvil ya no puede mandar partes a la oficina. Si es un error, pide a la oficina un código nuevo.');
+}
 
 // ---------- envío a la oficina por archivo ----------
 let envioActual = null;
 async function abrirEnvio(reenviar) {
   if (sesion.demo) return toast('En modo demostración no se envía nada');
+  if (!reenviar && sesion.codigo) {
+    if (!navigator.onLine) return toast('📶 Sin cobertura: se mandará solo en cuanto haya cobertura.', 4000);
+    toast('Mandando a la oficina…');
+    const r = await sincronizar(false);
+    if (r && !r.n) toast('No hay nada pendiente de mandar 👍');
+    if (r) return;
+  }
   if (reenviar) {
     const u = await BD.leer('ultimoArchivo');
     if (!u) return toast('Todavía no se ha mandado ningún archivo');
@@ -1223,6 +1283,16 @@ $('btnMenu').addEventListener('click', async () => {
 });
 $('btnActCatalogos').addEventListener('click', () => {
   if (sesion.demo) { toast('En modo demostración los datos son fijos'); return; }
+  if (sesion.codigo) {
+    cerrarDlg('dlgMenu');
+    if (!navigator.onLine) return toast('Hace falta cobertura para coger las listas');
+    Sync.actualizarBuzon(true).then(a => {
+      if (a.anulado) return movilAnulado();
+      if (a.cat) { cat = a.cat; toast('✔ Listas de la oficina del ' + fechaHora(a.cat.fecha), 3500); if (!$('vInicio').classList.contains('oculto')) irInicio(); }
+      else toast('No se han podido coger las listas ahora');
+    }).catch(() => toast('No se puede conectar con el buzón'));
+    return;
+  }
   listasDesde = 'menu'; cerrarDlg('dlgMenu'); abrirDlgListas();
 });
 $('btnEnviarYa').addEventListener('click', () => { cerrarDlg('dlgMenu'); abrirEnvio(false); });
@@ -1879,6 +1949,7 @@ $('infRepImprimir').addEventListener('click', () => {
 // =====================================================================
 //  MICRÓFONO: dictado por voz (reconocimiento del propio teléfono, en español)
 // =====================================================================
+const MIC_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg>';
 (function () {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, boton = null;
@@ -1889,7 +1960,7 @@ $('infRepImprimir').addEventListener('click', () => {
     const campo = $(b.dataset.micro); if (!campo || campo.disabled) return;
     const base = campo.value.trim();
     rec = new Rec(); rec.lang = 'es-ES'; rec.interimResults = true; rec.continuous = true;
-    boton = b; b.classList.add('escuchando'); b.textContent = '⏹';
+    boton = b; b.classList.add('escuchando'); b.innerHTML = '⏹';
     toast('Habla ahora… pulsa ⏹ para terminar');
     let final = '';
     rec.onresult = ev => {
@@ -1908,10 +1979,23 @@ $('infRepImprimir').addEventListener('click', () => {
       else if (ev.error === 'network') toast('El dictado necesita cobertura: escribe a mano o usa el 🎤 del teclado');
       else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('No se pudo dictar (' + ev.error + ')');
     };
-    rec.onend = () => { rec = null; if (boton) { boton.classList.remove('escuchando'); boton.textContent = '🎤'; } boton = null; };
-    try { rec.start(); } catch (e) { rec = null; b.classList.remove('escuchando'); b.textContent = '🎤'; }
+    rec.onend = () => { rec = null; if (boton) { boton.classList.remove('escuchando'); boton.innerHTML = MIC_SVG; } boton = null; };
+    try { rec.start(); } catch (e) { rec = null; b.classList.remove('escuchando'); b.innerHTML = MIC_SVG; }
   }));
   // al salir de la pantalla se deja de escuchar
   document.addEventListener('visibilitychange', () => { if (document.hidden) parar(); });
   window.pararDictado = parar;
 })();
+
+// =====================================================================
+//  TECLADO: el campo sube arriba de la pantalla para que el teclado no lo tape
+// =====================================================================
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (!el.matches || !el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea')) return;
+  if (el.closest('.dialogo')) return;                 // en las ventanas (buscador...) no hace falta
+  setTimeout(() => {
+    const caja = el.closest('.con-micro') || el.closest('label') || el;
+    caja.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, 350);
+});

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#2f6b3a">
 <title>Remisión de Tareas</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -31,6 +31,16 @@
 <main id="vLogin" class="vista oculto">
   <div class="tarjeta">
     <h2>Empezar</h2>
+    <div id="pasoBuzon">
+      <p class="nota">Escribe tu nombre y el <b>código</b> que te ha dado la oficina.</p>
+      <label>Nombre<input id="buzNombre" autocomplete="name" autocapitalize="characters" placeholder="Como te tiene la oficina"></label>
+      <label>Código<input id="buzCodigo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="6 letras/números" class="codigo"></label>
+      <button type="button" class="principal" id="btnEntrarBuzon">Entrar</button>
+    </div>
+    <p id="loginError" class="error oculto"></p>
+  </div>
+  <details class="tarjeta" id="pasoArchivo">
+    <summary>Entrar con el archivo de listas (sin código)</summary>
     <p class="nota"><b>1.</b> Carga el <b>archivo de listas</b> que te ha mandado la oficina por correo.</p>
     <button type="button" class="principal" id="btnCargarListas">📥 Cargar las listas de la oficina</button>
     <p class="nota">Si no te deja elegir el archivo: instala la app en el móvil y, en WhatsApp o Gmail, mantén pulsado el archivo (o ábrelo) &gt; <b>Compartir</b> &gt; <b>Tareas</b>.</p>
@@ -40,8 +50,7 @@
       <label>Trabajador<select id="loginPersona"></select></label>
       <button type="button" class="principal" id="btnEntrar">Entrar</button>
     </div>
-    <p id="loginError" class="error oculto"></p>
-  </div>
+  </details>
   <div class="tarjeta">
     <p class="nota" id="notaDemo">¿Solo quieres verla? Pruébala con datos inventados.</p>
     <button class="secundario" id="btnDemo">Probar en modo demostración</button>
@@ -103,7 +112,8 @@
         <button type="button" class="selector" id="pTarea" data-lista="tareas">Elegir tipo de tarea…</button>
         <label>Equipo</label>
         <button type="button" class="selector" id="pEquipo" data-lista="equipos">Elegir equipo…</button>
-        <label>Problema fitosanitario<input id="pProblema" maxlength="50" placeholder="Opcional (mildiu, oídio, malas hierbas…)"></label>
+        <label for="pProblema">Problema fitosanitario</label>
+        <div class="con-micro"><input id="pProblema" maxlength="50" placeholder="Opcional (mildiu, oídio, malas hierbas…)"><button type="button" class="micro" data-micro="pProblema" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg></button></div>
       </div>
       <div id="bloqueTerceros" class="oculto">
         <label>Máquina</label>
@@ -151,7 +161,8 @@
       <p class="nota" id="kilosNota">Se suman solos: es el total de las parcelas apuntadas en <b>Kilos</b>.</p>
       <label id="kilosManual" class="oculto"><span id="kilosManualTxt">Kilos transportados</span><input id="pKilos" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
       </div>
-      <label>Observaciones<textarea id="pObs" rows="3" maxlength="200"></textarea></label>
+      <label for="pObs">Observaciones</label>
+      <div class="con-micro"><textarea id="pObs" rows="3" maxlength="200" placeholder="Escribe o pulsa el micrófono y habla"></textarea><button type="button" class="micro" data-micro="pObs" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg></button></div>
     </div>
 
     <div class="tarjeta gps">
@@ -184,7 +195,8 @@
   <div class="tarjeta">
     <label class="check"><input type="checkbox" id="hVacaciones"> Vacaciones</label>
     <label class="check"><input type="checkbox" id="hBaja"> Baja médica</label>
-    <label>Observaciones<textarea id="hObs" rows="2" maxlength="200"></textarea></label>
+    <label for="hObs">Observaciones</label>
+    <div class="con-micro"><textarea id="hObs" rows="2" maxlength="200"></textarea><button type="button" class="micro" data-micro="hObs" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg></button></div>
   </div>
   <p id="horasError" class="error oculto"></p>
   <div class="pie-fijo">
@@ -205,10 +217,11 @@
     <label>Denominación<input id="rDenom" maxlength="50" readonly placeholder="Se rellena al elegir la máquina"></label>
     <label for="rRep">Reparación *</label>
     <div class="con-micro">
-      <textarea id="rRep" rows="3" maxlength="255" placeholder="¿Qué le pasa? Escribe o pulsa 🎤 y habla"></textarea>
-      <button type="button" class="micro" id="rMicro" data-micro="rRep" aria-label="Dictar con la voz">🎤</button>
+      <textarea id="rRep" rows="3" maxlength="255" placeholder="¿Qué le pasa? Escribe o pulsa el micrófono y habla"></textarea>
+      <button type="button" class="micro" id="rMicro" data-micro="rRep" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg></button>
     </div>
-    <label>Observaciones<textarea id="rObs" rows="2" maxlength="255"></textarea></label>
+    <label for="rObs">Observaciones</label>
+    <div class="con-micro"><textarea id="rObs" rows="2" maxlength="255"></textarea><button type="button" class="micro" data-micro="rObs" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg></button></div>
     <label class="check-fin"><input type="checkbox" id="rFin"> Ya está reparada (Finalizado)</label>
   </div>
   <button type="button" class="secundario" id="rInforme">📋 Informe de reparaciones pendientes</button>
