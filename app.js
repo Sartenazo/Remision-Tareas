@@ -369,7 +369,7 @@ function abrirParte(p) {
   pintarSelector('pCereal', parte.cereal, 'Elegir cereal…');
   pintarSelector('pTarea', parte.faena, 'Elegir tipo de tarea…');
   pintarSelector('pTipoTrabajo', parte.faena, 'Elegir tipo de trabajo…');
-  pintarSelector('pEquipo', parte.maquina, 'Elegir equipo…');
+  pintarSelector('pEquipo', parte.maquina, 'Elegir maquinaria…');
   pintarProductos();
   pintarRiego();
   recalcular();
@@ -409,7 +409,7 @@ document.querySelectorAll('.selector').forEach(b => b.addEventListener('click', 
 function abrirSelector(lista) {
   selActual = lista;
   $('selTitulo').textContent = { empresas: 'Empresa / cliente', faenas: 'Tipo Trabajo', clases: 'Máquina', cereales: 'Cereal', tareas: 'Tipo de tarea', tipotrabajo: 'Tipo Trabajo', inventario: 'Máquina',
-    equipos: 'Equipo', productos: 'Producto', fichas: 'Ver ficha oficial del producto', irParcela: '🧭 Ir a la parcela (Google Maps)', parajes: '🗺 Buscar paraje' + (muniNombre ? ' · ' + muniNombre : ''), parcelas: 'Parcela de ' + ((parte && parte.empresa) || '') }[lista];
+    equipos: 'Maquinaria', productos: 'Producto', fichas: 'Ver ficha oficial del producto', irParcela: '🧭 Ir a la parcela (Google Maps)', parajes: '🗺 Buscar paraje' + (muniNombre ? ' · ' + muniNombre : ''), parcelas: 'Parcela de ' + ((parte && parte.empresa) || '') }[lista];
   $('selBuscar').value = '';
   $('selBuscar').placeholder = lista === 'parajes' ? '🔎 Escribe el paraje (ej. Quimeras)…' : lista === 'inventario' ? '🔎 Escribe la clase (ej. Tractor)…' : 'Buscar…';
   pintarSel();
@@ -467,7 +467,7 @@ function pintarSel() {
     : selActual === 'fichas' ? (x.registro ? '📄 Reg. ' + x.registro : 'Sin nº de registro (no hay ficha oficial)')
     : (x.localidad || '');
   const sinNada = (selActual === 'clases' || selActual === 'equipos') && !q
-    ? `<li data-id="__ninguna" class="${actual ? '' : 'marcado'}"><div class="txt"><b>— Sin ${selActual === 'clases' ? 'máquina' : 'equipo'} —</b><span>Dejar en blanco</span></div></li>` : '';
+    ? `<li data-id="__ninguna" class="${actual ? '' : 'marcado'}"><div class="txt"><b>— Sin ${selActual === 'clases' ? 'máquina' : 'maquinaria'} —</b><span>Dejar en blanco</span></div></li>` : '';
   $('selLista').innerHTML = sinNada + (items.length ? items.map(x =>
     `<li data-id="${x.id}" class="${x.nombre === actual || (selActual === 'productos' && yaProd.has(String(x.id))) ? 'marcado' : ''}"><div class="txt"><b>${esc(x.nombre)}</b>${sub(x) ? `<span>${esc(sub(x))}</span>` : ''}</div></li>`
   ).join('') : '<li class="vacio">' + (listaCat(selActual).length ? 'Nada coincide con la búsqueda' : 'La lista está vacía: pide en la oficina que pulsen "Enviar listas al móvil"') + '</li>');
@@ -500,7 +500,7 @@ $('selLista').addEventListener('click', e => {
   }
   if (li.dataset.id === '__ninguna') {
     if (selActual === 'clases') { parte.clase = ''; pintarSelector('pClase', '', 'Elegir máquina…'); pintarSelector('pClaseT', '', 'Elegir máquina…'); }
-    else { parte.maquina = ''; pintarSelector('pEquipo', '', 'Elegir equipo…'); }
+    else { parte.maquina = ''; pintarSelector('pEquipo', '', 'Elegir maquinaria…'); }
     cerrarDlg('dlgSelector'); autoguardar(); return;
   }
   const x = listaCat(selActual).find(i => String(i.id) === li.dataset.id);
@@ -526,15 +526,35 @@ $('selLista').addEventListener('click', e => {
     parte.faena = x.nombre; pintarSelector('pTarea', x.nombre);
   } else if (selActual === 'equipos') {
     parte.maquina = x.nombre; pintarSelector('pEquipo', x.nombre);
+    const ta = tareaSegunMaquina(x.nombre, 'tareas');   // como en la base: la maquinaria rellena el tipo de tarea
+    if (ta) { parte.faena = ta; pintarSelector('pTarea', ta); }
   } else if (selActual === 'cereales') {
     parte.cereal = x.nombre; pintarSelector('pCereal', x.nombre);
     for (const l of parte.lineas) l.tipo_cereal = x.nombre;
   } else {
     parte.clase = x.nombre; pintarSelector('pClase', x.nombre); pintarSelector('pClaseT', x.nombre);
+    if (tipoDe(parte).maquina) {   // como en la base: la máquina rellena el tipo de trabajo
+      const tt = tareaSegunMaquina(x.nombre, 'faenas');
+      if (tt) { parte.faena = tt; pintarSelector('pFaena', tt); }
+    }
   }
   cerrarDlg('dlgSelector');
   autoguardar();
 });
+// Al elegir la maquinaria se pone sola la tarea / trabajo (las mismas reglas que en la base de datos).
+// Si la máquina no deja claro el tipo, o no está en la lista, no se toca.
+const REGLAS_MAQUINA = [
+  ['abonadora', ['abonado']], ['atomizador', ['atomizar']], ['nebulizador', ['nebulizar']],
+  ['espolvoreador', ['espolvorear', 'expolvorear']], ['expolvoreador', ['espolvorear', 'expolvorear']],
+  ['cultivador', ['labrar cultivador']], ['grada', ['gradar']], ['pulverizador', ['pulverizar']], ['sembradora', ['sembrado']]
+];
+function tareaSegunMaquina(maquina, lista) {
+  const m = normal(maquina || '');
+  const regla = REGLAS_MAQUINA.find(r => m.includes(r[0]));
+  if (!regla) return '';
+  const x = listaCat(lista).find(i => regla[1].includes(normal(String(i.nombre || '')).trim()));
+  return x ? x.nombre : '';
+}
 // listas del selector (equipos = tabla Maquinaria)
 // Máquina (clases) y Equipo salen de la tabla Maquinaria (FrmMaquinariaTratamientos)
 function listaCat(lista) { return ((cat || {})[{ equipos: 'maquinas', clases: 'maquinas', fichas: 'productos' }[lista] || lista]) || []; }
