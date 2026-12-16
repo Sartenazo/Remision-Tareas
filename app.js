@@ -461,7 +461,7 @@ function pintarSel() {
   }
   const actual = { empresas: parte.empresa, faenas: parte.faena, clases: parte.clase, cereales: parte.cereal, tareas: parte.faena, tipotrabajo: parte.faena, equipos: parte.maquina }[selActual];
   const yaProd = new Set((parte.productos || []).map(x => String(x.id_producto)));
-  const items = listaCat(selActual).filter(x => !q || normal(x.nombre + ' ' + (x.cif || '') + ' ' + (x.registro || '')).includes(q));
+  const items = listaFiltrada(selActual).filter(x => !q || normal(x.nombre + ' ' + (x.cif || '') + ' ' + (x.registro || '')).includes(q));
   const sub = x => selActual === 'productos'
     ? [x.registro ? 'Reg. ' + x.registro : '', x.dosis ? 'Dosis ' + fmt(x.dosis) + '/ha' : '', yaProd.has(String(x.id)) ? 'ya añadido' : ''].filter(Boolean).join(' · ')
     : selActual === 'fichas' ? (x.registro ? '📄 Reg. ' + x.registro : 'Sin nº de registro (no hay ficha oficial)')
@@ -554,6 +554,16 @@ function tareaSegunMaquina(maquina, lista) {
   if (!regla) return '';
   const x = listaCat(lista).find(i => regla[1].includes(normal(String(i.nombre || '')).trim()));
   return x ? x.nombre : '';
+}
+// Tratamientos (igual que en la base): solo máquinas de tratar y solo sus tipos de tarea
+const MAQ_TRAT = ['pulverizador', 'atomizador', 'nebulizador', 'espolvoreador', 'expolvoreador'];
+const TAREAS_TRAT = ['atomizar', 'pulverizar', 'nebulizar', 'expolvorear', 'espolvorear'];
+function listaFiltrada(lista) {
+  const l = listaCat(lista);
+  if (!parte || !tipoDe(parte).tratamiento) return l;
+  if (lista === 'equipos') return l.filter(x => MAQ_TRAT.some(w => normal(x.nombre).includes(w)));
+  if (lista === 'tareas') return l.filter(x => TAREAS_TRAT.includes(normal(x.nombre).trim()));
+  return l;
 }
 // listas del selector (equipos = tabla Maquinaria)
 // Máquina (clases) y Equipo salen de la tabla Maquinaria (FrmMaquinariaTratamientos)
