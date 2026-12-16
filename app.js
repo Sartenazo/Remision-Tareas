@@ -558,8 +558,14 @@ function tareaSegunMaquina(maquina, lista) {
 // Tratamientos (igual que en la base): solo máquinas de tratar y solo sus tipos de tarea
 const MAQ_TRAT = ['pulverizador', 'atomizador', 'nebulizador', 'espolvoreador', 'expolvoreador'];
 const TAREAS_TRAT = ['atomizar', 'pulverizar', 'nebulizar', 'expolvorear', 'espolvorear'];
+// Trabajos con máquinas: solo estos tipos de trabajo
+const TRABAJOS_MAQ = ['abonado', 'atomizar', 'cosechar', 'gradar', 'labrar cultivador', 'pulverizar', 'recoleccion almendros', 'sembrado', 'vendimiar'];
 function listaFiltrada(lista) {
   const l = listaCat(lista);
+  if (parte && tipoDe(parte).maquina && lista === 'faenas') {
+    const f = l.filter(x => TRABAJOS_MAQ.includes(normal(x.nombre).trim().replace(/\s+/g, ' ')));
+    return f.length ? f : l;
+  }
   if (!parte || !tipoDe(parte).tratamiento) return l;
   if (lista === 'equipos') return l.filter(x => MAQ_TRAT.some(w => normal(x.nombre).includes(w)));
   if (lista === 'tareas') return l.filter(x => TAREAS_TRAT.includes(normal(x.nombre).trim()));
