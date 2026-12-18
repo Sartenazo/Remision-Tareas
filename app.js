@@ -241,7 +241,7 @@ async function pintarInicio() {
   const u = await BD.leer('ultimoEnvio');
   const fins = ((await BD.leer('finalizaciones')) || []).filter(f => !f.enviada).length;
   const porEnviar = pend.length + fins;
-  $('btnEnviarArchivo').classList.toggle('oculto', !porEnviar || !!sesion.demo);
+  $('btnEnviarArchivo').classList.toggle('oculto', !porEnviar || !!sesion.demo || !!sesion.codigo);   // con buzón se manda solo
   $('btnEnviarArchivo').textContent = '📤 Enviar a la oficina (' + porEnviar + ')';
   let txt = '';
   if (curso.some(p => p.fecha < hoy())) txt = '⚠ Tienes un parte de otro día sin terminar. Ábrelo y pulsa "Terminar y enviar".';
@@ -289,7 +289,7 @@ async function nuevoParte(tipo) {
   const ult = (await BD.leer('ultimosValores')) || {};
   abrirParte({
     id: uuid(), tipo, estado: 'nuevo', fecha: hoy(), hora_inicio: '', hora_fin: '',
-    id_empresa: null, empresa: '', clase: t.maquina || t.terceros ? (ult.clase || '') : '', faena: '', maquina: t.tratamiento ? (ult.equipo || '') : '',
+    id_empresa: null, empresa: '', clase: '', faena: '', maquina: '',   // la máquina la elige siempre el trabajador
     cereal: t.cereal ? (ult.cereal || '') : '', riego: t.cereal ? (ult.riego || '') : '',
     productos: [], problema: '',
     kilos: '', observaciones: '', gps: null, lineas: [], activa: null, creado_movil: null
@@ -1315,6 +1315,8 @@ $('btnMenu').addEventListener('click', async () => {
   const c = await BD.leer('catalogos');
   $('menuCatalogos').textContent = 'Listas de la oficina del ' + fechaHora(c.fecha) +
     ` (${c.empresas.length} empresas, ${c.parcelas.length} parcelas).`;
+  $('btnEnviarYa').classList.toggle('oculto', !!sesion.codigo);     // con buzón todo se manda solo
+  $('btnReenviar').classList.toggle('oculto', !!sesion.codigo);
   abrirDlg('dlgMenu');
 });
 $('btnActCatalogos').addEventListener('click', () => {
@@ -1902,7 +1904,7 @@ $('rEnviar').addEventListener('click', async () => {
   await BD.guardarParte(rep);
   const hecha = rep.finalizado;
   irInicio();
-  toast((hecha ? 'Reparación anotada como hecha.' : 'Avería anotada.') + ' Pulsa 📤 para mandarla a la oficina.', 3500);
+  toast((hecha ? 'Reparación anotada como hecha.' : 'Avería anotada.') + (sesion.codigo ? ' Se manda sola a la oficina.' : ' Pulsa 📤 para mandarla a la oficina.'), 3500);
   pedirEnvioSegundoPlano(); enviar();
 });
 $('rBorrar').addEventListener('click', async () => {
