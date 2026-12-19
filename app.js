@@ -232,7 +232,7 @@ async function pintarInicio() {
   const curso = todos.filter(p => p.estado === 'en_curso');
   const pend = todos.filter(p => p.estado === 'pendiente' || p.estado === 'error');
   const limite = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  const env = todos.filter(p => p.estado === 'enviado' && p.fecha >= limite);
+  const env = todos.filter(p => p.estado === 'enviado' && (p.fecha >= limite || (p.tipo === 'reparacion' && !p.finalizado)));   // averías: hasta repararlas
   $('secCurso').classList.toggle('oculto', !curso.length);
   $('listaCurso').innerHTML = curso.map(filaParte).join('');
   $('tPendientes').textContent = 'Pendientes de enviar' + (pend.length ? ' (' + pend.length + ')' : '');
@@ -1935,7 +1935,15 @@ $('rInforme').addEventListener('click', async () => {
     nube = g ? g.lista : [];
     nota = g ? 'Sin conexión: es la lista del ' + new Date(g.fecha).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) + '.' : 'Sin conexión: no se ha podido cargar la lista de la oficina.';
   }
-  infRep = locales.concat(nube || []).sort((a, b) =>
+  // Averías de este móvil ya enviadas: siguen en la lista hasta que se den por reparadas
+  // (aunque la oficina todavía no las haya importado o no haya mandado las listas nuevas)
+  const finIds = ((await BD.leer('finalizaciones')) || []).map(f => f.id);
+  const enOficina = new Set((nube || []).flatMap(x => [x.id, x.id_movil]).filter(Boolean).map(String));
+  const enviadas = (await BD.partes()).filter(p => p.tipo === 'reparacion' && p.estado === 'enviado' && !p.finalizado &&
+      !finIds.includes(p.id) && !enOficina.has(String(p.id)))
+    .map(p => ({ id: p.id, idLocal: p.id, origen: 'movil', importado: false, fecha: p.fecha, matricula: p.matricula,
+      denominacion: p.denominacion, reparacion: p.reparacion, observaciones: p.observaciones, trabajador: sesion && sesion.nombre }));
+  infRep = locales.concat(enviadas, nube || []).sort((a, b) =>
     (a.denominacion || '').localeCompare(b.denominacion || '', 'es') || String(a.fecha || '').localeCompare(String(b.fecha || '')));
   $('infRepEstado').textContent = (infRep.length ? infRep.length + ' reparación' + (infRep.length === 1 ? '' : 'es') + ' sin finalizar.' : 'No hay reparaciones pendientes 👍') + (nota ? ' ' + nota : '');
   $('infRepLista').innerHTML = htmlInfRep(infRep);
@@ -1961,11 +1969,15 @@ $('infRepLista').addEventListener('click', async ev => {
     const res = await Sync.finalizarReparacion(r.id, r.id_access);
     if (res.estado === 'no_encontrada') { toast('La lista ha cambiado: cierra y vuelve a abrir el informe'); b.disabled = false; b.textContent = '✅ Reparada'; return; }
     infRep = infRep.filter(x => x !== r);
+    if (r.idLocal || r.id_movil) {          // la avería es de este móvil: queda como reparada aquí también
+      const pr = (await BD.partes()).find(p => p.id === (r.idLocal || r.id_movil));
+      if (pr) { pr.finalizado = true; await BD.guardarParte(pr); }
+    }
     const g = await BD.leer('reparacionesNube');
     if (g) { g.lista = (g.lista || []).filter(x => x.id !== r.id); await BD.guardar('reparacionesNube', g); }
     $('infRepLista').innerHTML = htmlInfRep(infRep);
     $('infRepEstado').textContent = infRep.length ? infRep.length + ' reparación' + (infRep.length === 1 ? '' : 'es') + ' sin finalizar.' : 'No hay reparaciones pendientes 👍';
-    toast('✅ Marcada como reparada. Se avisará a la oficina en el próximo envío 📤', 3500);
+    toast('✅ Marcada como reparada. Se avisará sola a la oficina.', 3500); enviar(true);
   } catch (e) {
     b.disabled = false; b.textContent = '✅ Reparada';
     toast('No se pudo guardar: ' + (e.message || e));
