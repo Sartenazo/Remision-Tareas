@@ -536,6 +536,9 @@ $('selLista').addEventListener('click', e => {
     if (tipoDe(parte).maquina) {   // como en la base: la máquina rellena el tipo de trabajo
       const tt = tareaSegunMaquina(x.nombre, 'faenas');
       if (tt) { parte.faena = tt; pintarSelector('pFaena', tt); }
+    } else if (tipoDe(parte).terceros) {   // Terceros: el Tipo Trabajo sale de la tabla Tarifas
+      const tt = tareaSegunMaquina(x.nombre, 'tipotrabajo');
+      if (tt) { parte.faena = tt; pintarSelector('pTipoTrabajo', tt); }
     }
   }
   cerrarDlg('dlgSelector');
@@ -543,16 +546,33 @@ $('selLista').addEventListener('click', e => {
 });
 // Al elegir la maquinaria se pone sola la tarea / trabajo (las mismas reglas que en la base de datos).
 // Si la máquina no deja claro el tipo, o no está en la lista, no se toca.
+// [palabras que tiene que tener la máquina, tipos posibles] — las más concretas primero.
+// Valen para Tipo de tarea (Tratamientos), Tipo Trabajo (Trabajos con máquinas) y Tipo Trabajo (Terceros, tabla Tarifas).
 const REGLAS_MAQUINA = [
-  ['abonadora', ['abonado']], ['atomizador', ['atomizar']], ['nebulizador', ['nebulizar']],
-  ['espolvoreador', ['espolvorear', 'expolvorear']], ['expolvoreador', ['espolvorear', 'expolvorear']],
-  ['cultivador', ['labrar cultivador']], ['grada', ['gradar']], ['pulverizador', ['pulverizar']], ['sembradora', ['sembrado']]
+  [['abonadora'], ['abonado', 'abonar', 'tirar abono']],
+  [['atomizador'], ['atomizar', 'sulfatar atomizador']],
+  [['nebulizador'], ['nebulizar', 'sulfatar nebulizador']],
+  [['espolvoreador'], ['espolvorear', 'expolvorear']], [['expolvoreador'], ['espolvorear', 'expolvorear']],
+  [['pulverizador'], ['pulverizar', 'sulfatar pulverizador']],
+  [['cultivador'], ['labrar cultivador']],
+  [['grada'], ['gradar', 'labrar gradas']],
+  [['sembradora', 'cereal'], ['sembrado', 'siembra cereal']],
+  [['sembradora', 'cebolla'], ['sembrado', 'siembra cebollas']],
+  [['sembradora'], ['sembrado', 'siembra']],
+  [['rotativa'], ['rotativa']],
+  [['viga'], ['viga y rulo']],
+  [['rulo'], ['rulear 2 rulos', 'rulear']],
+  [['cosechadora'], ['cosechar']],
+  [['vendimiadora'], ['vendimia', 'vendimiar']],
+  [['sarmiento'], ['recoge sarmientos']],
+  [['caña'], ['trabajo recoge cañas']]
 ];
 function tareaSegunMaquina(maquina, lista) {
   const m = normal(maquina || '');
-  const regla = REGLAS_MAQUINA.find(r => m.includes(r[0]));
+  const regla = REGLAS_MAQUINA.find(r => r[0].every(w => m.includes(normal(w))));
   if (!regla) return '';
-  const x = listaCat(lista).find(i => regla[1].includes(normal(String(i.nombre || '')).trim()));
+  const cand = regla[1].map(normal);
+  const x = listaCat(lista).find(i => cand.includes(normal(String(i.nombre || '')).trim().replace(/\s+/g, ' ')));
   return x ? x.nombre : '';
 }
 // Tratamientos (igual que en la base): solo máquinas de tratar y solo sus tipos de tarea
